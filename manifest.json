@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Extensión de Usted",
+  "version": "0.1.0",
+  "description": "Guarda los momentos de YouTube que quieres volver a ver, con el minuto exacto.",
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["https://www.youtube.com/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Extensión de Usted",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "commands": {
+    "guardar-clip": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Guardar el momento actual del video"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}

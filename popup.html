@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extensión de Usted</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Extensión de Usted</h1>
+    <p id="count" class="count"></p>
+  </header>
+
+  <section class="now" aria-labelledby="now-heading">
+    <h2 id="now-heading" class="visually-hidden">Momento actual del video</h2>
+    <p class="now-time"><span id="now-time">--:--</span></p>
+    <p id="now-title" class="now-title">Buscando el video…</p>
+
+    <label class="visually-hidden" for="note">Nota para este clip</label>
+    <input id="note" type="text" maxlength="1000" placeholder="Nota: ¿qué pasa en este momento?" autocomplete="off">
+    <label class="visually-hidden" for="tags">Etiquetas separadas por comas</label>
+    <input id="tags" type="text" placeholder="Etiquetas separadas por comas" autocomplete="off">
+
+    <button id="save" class="primary" type="button" disabled>Guardar clip</button>
+  </section>
+
+  <section class="library" aria-labelledby="library-heading">
+    <h2 id="library-heading" class="visually-hidden">Tus clips</h2>
+    <label class="visually-hidden" for="search">Buscar en tus clips</label>
+    <input id="search" type="search" placeholder="Buscar en tus clips" autocomplete="off">
+    <div id="tag-filter" class="tag-filter" role="group" aria-label="Filtrar por etiqueta"></div>
+    <ul id="clips" class="clips"></ul>
+    <p id="empty" class="empty" hidden></p>
+  </section>
+
+  <footer class="bottom">
+    <button id="export" class="link" type="button">Exportar</button>
+    <button id="import" class="link" type="button">Importar</button>
+    <input id="import-file" type="file" accept="application/json,.json" hidden>
+    <span id="version" class="version"></span>
+  </footer>
+
+  <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
