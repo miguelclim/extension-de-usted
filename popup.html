@@ -4,17 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Extensión de Usted</title>
+  <link rel="stylesheet" href="shared.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header class="top">
     <h1>Extensión de Usted</h1>
-    <p id="count" class="count"></p>
+    <button id="open-library" class="link" type="button">Biblioteca <span id="count"></span></button>
   </header>
 
-  <section class="now" aria-labelledby="now-heading">
-    <h2 id="now-heading" class="visually-hidden">Momento actual del video</h2>
-    <p class="now-time"><span id="now-time">--:--</span></p>
+  <main class="now">
+    <p class="now-time stamp"><span id="now-time">--:--</span></p>
+
+    <div id="timeline-box" hidden>
+      <div id="timeline" class="timeline"></div>
+      <p id="timeline-caption" class="caption"></p>
+    </div>
+
     <p id="now-title" class="now-title">Buscando el video…</p>
 
     <label class="visually-hidden" for="note">Nota para este clip</label>
@@ -23,23 +29,7 @@
     <input id="tags" type="text" placeholder="Etiquetas separadas por comas" autocomplete="off">
 
     <button id="save" class="primary" type="button" disabled>Guardar clip</button>
-  </section>
-
-  <section class="library" aria-labelledby="library-heading">
-    <h2 id="library-heading" class="visually-hidden">Tus clips</h2>
-    <label class="visually-hidden" for="search">Buscar en tus clips</label>
-    <input id="search" type="search" placeholder="Buscar en tus clips" autocomplete="off">
-    <div id="tag-filter" class="tag-filter" role="group" aria-label="Filtrar por etiqueta"></div>
-    <ul id="clips" class="clips"></ul>
-    <p id="empty" class="empty" hidden></p>
-  </section>
-
-  <footer class="bottom">
-    <button id="export" class="link" type="button">Exportar</button>
-    <button id="import" class="link" type="button">Importar</button>
-    <input id="import-file" type="file" accept="application/json,.json" hidden>
-    <span id="version" class="version"></span>
-  </footer>
+  </main>
 
   <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
 

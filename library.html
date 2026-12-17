@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biblioteca - Extensión de Usted</title>
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="library.css">
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div>
+        <h1>Extensión de Usted</h1>
+        <p id="summary" class="summary"></p>
+      </div>
+      <div class="tools">
+        <button id="export" class="link" type="button">Exportar</button>
+        <button id="import" class="link" type="button">Importar</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+        <span id="version" class="version"></span>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="toolbar-row">
+        <label class="visually-hidden" for="search">Buscar en tus clips</label>
+        <input id="search" type="search" placeholder="Buscar por título, canal, nota o etiqueta" autocomplete="off">
+        <label class="sort" for="sort">
+          <span>Ordenar por</span>
+          <select id="sort">
+            <option value="recent">Guardado más reciente</option>
+            <option value="channel">Canal</option>
+          </select>
+        </label>
+      </div>
+      <div id="tag-filter" class="tag-filter" role="group" aria-label="Filtrar por etiqueta"></div>
+    </div>
+
+    <main>
+      <div id="episodes"></div>
+      <p id="empty" class="empty" hidden></p>
+    </main>
+  </div>
+
+  <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+
+  <script type="module" src="library.js"></script>
+</body>
+</html>

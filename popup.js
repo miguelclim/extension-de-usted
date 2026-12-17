@@ -1,43 +1,26 @@
 import {
   getClips,
   addClip,
-  updateClip,
-  deleteClip,
-  clipUrl,
   formatTime,
   normalizeTags,
-  exportData,
-  importData,
 } from './lib/clips.js';
-import { captureFromTab } from './lib/youtube.js';
+import { captureFromTab, seekTab } from './lib/youtube.js';
+import { el, createToast } from './lib/ui.js';
 
 const $ = (id) => document.getElementById(id);
-const state = { clips: [], query: '', tag: null, editingId: null, tab: null, current: null };
+const toast = createToast($('toast'));
 
-// Crea elementos con textContent (nunca innerHTML) para que el contenido de los clips no pueda inyectar HTML.
-function el(tag, attrs = {}, ...kids) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (key === 'class') node.className = value;
-    else if (key === 'text') node.textContent = value;
-    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-    else if (value !== false && value != null) node.setAttribute(key, value === true ? '' : value);
-  }
-  for (const kid of kids.flat()) if (kid != null) node.append(kid);
-  return node;
-}
+const state = {
+  clips: [],
+  tab: null,
+  current: null, // video que se está viendo: { videoId, title, channel, seconds, duration }
+  justSaved: null, // { seconds, at } del clip recién guardado, para animar su marcador
+  timelineKey: '',
+};
 
-let toastTimer;
-function toast(message, isError = false) {
-  const node = $('toast');
-  node.textContent = message;
-  node.className = isError ? 'toast error' : 'toast';
-  node.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (node.hidden = true), 3200);
-}
+const playhead = el('span', { class: 'playhead', 'aria-hidden': 'true' });
 
-/* ---------- Momento actual del video ---------- */
+/* ---------- Momento actual ---------- */
 
 async function refreshCurrent() {
   try {
@@ -57,18 +40,79 @@ function renderCurrent() {
     ? current.title || 'Video sin título'
     : 'Abre un video de YouTube para guardar un momento.';
   $('save').disabled = !current;
+  renderTimeline();
 }
+
+/* ---------- Línea de tiempo del video actual ---------- */
+
+function renderTimeline() {
+  const box = $('timeline-box');
+  const { current } = state;
+
+  // En transmisiones en vivo no hay duración, así que no hay línea.
+  if (!current || !current.duration) {
+    box.hidden = true;
+    state.timelineKey = '';
+    state.justSaved = null;
+    return;
+  }
+  box.hidden = false;
+
+  const saved = state.clips
+    .filter((clip) => clip.videoId === current.videoId)
+    .sort((a, b) => a.seconds - b.seconds);
+
+  // Los marcadores solo se reconstruyen cuando algo cambia; el cursor se mueve cada segundo.
+  const recent = state.justSaved && Date.now() - state.justSaved.at < 3000 ? state.justSaved : null;
+  const key = `${current.videoId}|${current.duration}|${saved.map((c) => c.id).join(',')}`;
+  if (key !== state.timelineKey) {
+    state.timelineKey = key;
+    const marks = saved.map((clip) => {
+      const mark = el('button', {
+        class: 'mark',
+        type: 'button',
+        'aria-label': `Saltar al momento guardado en ${formatTime(clip.seconds)}`,
+        title: clip.note ? `${formatTime(clip.seconds)}: ${clip.note}` : formatTime(clip.seconds),
+        onclick: () => jumpTo(clip.seconds),
+      });
+      mark.style.left = `${Math.min(100, (clip.seconds / current.duration) * 100)}%`;
+      if (recent && clip.seconds === recent.seconds) mark.classList.add('drop');
+      return mark;
+    });
+    $('timeline').replaceChildren(playhead, ...marks);
+    $('timeline-caption').textContent = saved.length
+      ? saved.length === 1
+        ? '1 momento guardado en este episodio'
+        : `${saved.length} momentos guardados en este episodio`
+      : 'Aún no guardas momentos de este episodio';
+    state.justSaved = null; // la animación ya se aplicó
+  }
+  playhead.style.left = `${Math.min(100, (current.seconds / current.duration) * 100)}%`;
+}
+
+async function jumpTo(seconds) {
+  try {
+    await seekTab(state.tab, seconds);
+    await refreshCurrent();
+  } catch {
+    toast('No se pudo mover el video.', true);
+  }
+}
+
+/* ---------- Guardar ---------- */
 
 async function saveCurrent() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const info = await captureFromTab(tab); // lee el minuto exacto en este instante
+    state.justSaved = { seconds: info.seconds, at: Date.now() };
     const { duplicated } = await addClip({
       ...info,
       note: $('note').value.trim(),
       tags: normalizeTags($('tags').value),
     });
     if (duplicated) {
+      state.justSaved = null;
       toast('Ya tenías guardado este segundo del video.');
       return;
     }
@@ -80,239 +124,43 @@ async function saveCurrent() {
   }
 }
 
-/* ---------- Biblioteca ---------- */
+/* ---------- Datos ---------- */
 
 async function load() {
   state.clips = await getClips();
-  render();
-}
-
-function visibleClips() {
-  const query = state.query.trim().toLowerCase();
-  return state.clips.filter((clip) => {
-    if (state.tag && !clip.tags.includes(state.tag)) return false;
-    if (!query) return true;
-    const haystack = [clip.title, clip.channel, clip.note, clip.tags.join(' ')].join(' ');
-    return haystack.toLowerCase().includes(query);
-  });
-}
-
-function render() {
   const total = state.clips.length;
-  $('count').textContent = total === 1 ? '1 clip guardado' : `${total} clips guardados`;
-
-  renderTagFilter();
-
-  const list = $('clips');
-  list.replaceChildren(...visibleClips().map(clipRow));
-
-  const empty = $('empty');
-  if (total === 0) {
-    empty.textContent = 'Aún no tienes clips. Abre un video de YouTube y guarda tu primer momento.';
-    empty.hidden = false;
-  } else if (list.children.length === 0) {
-    empty.textContent = 'Ningún clip coincide con tu búsqueda.';
-    empty.hidden = false;
-  } else {
-    empty.hidden = true;
-  }
+  $('count').textContent = total ? `(${total})` : '';
+  renderTimeline();
 }
 
-function renderTagFilter() {
-  const tags = [...new Set(state.clips.flatMap((clip) => clip.tags))].sort();
-  if (state.tag && !tags.includes(state.tag)) state.tag = null;
-
-  $('tag-filter').replaceChildren(
-    ...tags.map((tag) =>
-      el('button', {
-        class: 'chip',
-        type: 'button',
-        text: tag,
-        'aria-pressed': String(state.tag === tag),
-        onclick: () => {
-          state.tag = state.tag === tag ? null : tag;
-          render();
-        },
-      })
-    )
-  );
-}
-
-function clipRow(clip) {
-  if (state.editingId === clip.id) return editRow(clip);
-
-  const progress = clip.duration > 0 ? Math.min(100, (clip.seconds / clip.duration) * 100) : null;
-  const url = clipUrl(clip);
-
-  let track = null;
-  if (progress !== null) {
-    const mark = el('span', { class: 'mark' });
-    mark.style.left = `${progress}%`;
-    track = el(
-      'div',
-      { class: 'track', role: 'img', 'aria-label': `Ocurre al ${Math.round(progress)}% del video` },
-      mark
-    );
-  }
-
-  return el(
-    'li',
-    { class: 'clip' },
-    el(
-      'a',
-      {
-        class: 'thumb',
-        href: url,
-        target: '_blank',
-        rel: 'noopener',
-        'aria-label': `Abrir ${clip.title || 'el video'} en el minuto ${formatTime(clip.seconds)}`,
-      },
-      el('img', { src: `https://i.ytimg.com/vi/${clip.videoId}/mqdefault.jpg`, alt: '', loading: 'lazy' })
-    ),
-    el(
-      'div',
-      { class: 'body' },
-      el('p', { class: 'title', text: clip.title || 'Video sin título' }),
-      clip.channel ? el('p', { class: 'channel', text: clip.channel }) : null,
-      clip.note ? el('p', { class: 'note', text: clip.note }) : null,
-      clip.tags.length
-        ? el('ul', { class: 'tags' }, clip.tags.map((tag) => el('li', { text: tag })))
-        : null,
-      el(
-        'div',
-        { class: 'when' },
-        el('span', { class: 'stamp', text: formatTime(clip.seconds) }),
-        clip.duration ? el('span', { class: 'of', text: `de ${formatTime(clip.duration)}` }) : null
-      ),
-      track,
-      el(
-        'div',
-        { class: 'actions' },
-        el('button', {
-          class: 'link',
-          type: 'button',
-          text: 'Abrir',
-          onclick: () => chrome.tabs.create({ url }),
-        }),
-        el('button', {
-          class: 'link',
-          type: 'button',
-          text: 'Editar',
-          onclick: () => {
-            state.editingId = clip.id;
-            render();
-          },
-        }),
-        deleteButton(clip)
-      )
-    )
-  );
-}
-
-// Eliminar pide confirmación con un segundo clic para evitar borrados accidentales.
-function deleteButton(clip) {
-  const button = el('button', { class: 'link danger', type: 'button', text: 'Eliminar' });
-  let armed = false;
-  let timer;
-  button.addEventListener('click', async () => {
-    if (!armed) {
-      armed = true;
-      button.textContent = 'Confirmar eliminación';
-      timer = setTimeout(() => {
-        armed = false;
-        button.textContent = 'Eliminar';
-      }, 3000);
+// Abre la biblioteca en una pestaña; si ya está abierta, la trae al frente.
+async function openLibrary() {
+  const url = chrome.runtime.getURL('library.html');
+  try {
+    const [existing] = await chrome.runtime.getContexts({
+      contextTypes: ['TAB'],
+      documentUrls: [url],
+    });
+    if (existing) {
+      await chrome.tabs.update(existing.tabId, { active: true });
+      await chrome.windows.update(existing.windowId, { focused: true });
+      window.close();
       return;
     }
-    clearTimeout(timer);
-    await deleteClip(clip.id);
-    toast('Clip eliminado.');
-    await load();
-  });
-  return button;
-}
-
-function editRow(clip) {
-  const note = el('textarea', { rows: '2', maxlength: '1000', 'aria-label': 'Nota' });
-  note.value = clip.note;
-  const tags = el('input', { type: 'text', 'aria-label': 'Etiquetas separadas por comas' });
-  tags.value = clip.tags.join(', ');
-
-  const form = el(
-    'form',
-    {
-      class: 'edit',
-      onsubmit: async (event) => {
-        event.preventDefault();
-        await updateClip(clip.id, { note: note.value.trim(), tags: normalizeTags(tags.value) });
-        state.editingId = null;
-        toast('Cambios guardados.');
-        await load();
-      },
-    },
-    el('p', { class: 'title', text: clip.title || 'Video sin título' }),
-    note,
-    tags,
-    el(
-      'div',
-      { class: 'actions' },
-      el('button', { class: 'primary small', type: 'submit', text: 'Guardar cambios' }),
-      el('button', {
-        class: 'link',
-        type: 'button',
-        text: 'Cancelar',
-        onclick: () => {
-          state.editingId = null;
-          render();
-        },
-      })
-    )
-  );
-  return el('li', { class: 'clip' }, form);
-}
-
-/* ---------- Exportar e importar ---------- */
-
-async function exportClips() {
-  const data = await exportData();
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = el('a', {
-    href: url,
-    download: `extension-de-usted-${new Date().toISOString().slice(0, 10)}.json`,
-  });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast(`Exportaste ${data.clips.length} clips.`);
-}
-
-async function importClips(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  try {
-    const { added, skipped } = await importData(await file.text());
-    const extra = skipped ? ` ${skipped} ya existían o no eran válidos.` : '';
-    toast(`Importaste ${added} clips.${extra}`);
-    await load();
-  } catch (error) {
-    toast(error.message || 'No se pudo importar el archivo.', true);
+  } catch {
+    // Si no se puede buscar la pestaña, simplemente se abre una nueva.
   }
-  event.target.value = '';
+  await chrome.tabs.create({ url });
+  window.close();
 }
-
-/* ---------- Arranque ---------- */
 
 $('save').addEventListener('click', saveCurrent);
-$('search').addEventListener('input', (event) => {
-  state.query = event.target.value;
-  render();
+$('open-library').addEventListener('click', openLibrary);
+
+// Si el atajo de teclado guarda un clip mientras el popup está abierto, se refleja aquí.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.data) load();
 });
-$('export').addEventListener('click', exportClips);
-$('import').addEventListener('click', () => $('import-file').click());
-$('import-file').addEventListener('change', importClips);
-$('version').textContent = `v${chrome.runtime.getManifest().version}`;
 
 load();
 refreshCurrent();
